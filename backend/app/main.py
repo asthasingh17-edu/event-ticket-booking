@@ -1,8 +1,8 @@
 import bcrypt
-from fastapi import FastAPI
+from fastapi import Depends, FastAPI
 from pydantic import BaseModel
 from sqlalchemy import Column, Integer, String, create_engine
-from sqlalchemy.orm import declarative_base, sessionmaker
+from sqlalchemy.orm import Session, declarative_base, sessionmaker
 
 engine = create_engine(
     "sqlite:///./tickets.db", connect_args={"check_same_thread": False}
@@ -22,6 +22,16 @@ class User(Base):
 
 Base.metadata.create_all(engine)
 
+
+def get_db():
+    """Give each request its own database session."""
+    db = SessionLocal()
+    try:
+        yield db
+    finally:
+        db.close()
+
+
 app = FastAPI()
 
 
@@ -32,11 +42,10 @@ class RegisterRequest(BaseModel):
 
 
 @app.post("/api/auth/register", status_code=201)
-def register(data: RegisterRequest):
+def register(data: RegisterRequest, db: Session = Depends(get_db)):
     hashed = bcrypt.hashpw(data.password.encode(), bcrypt.gensalt()).decode()
-    with SessionLocal() as db:
-        user = User(name=data.name, email=data.email, password_hash=hashed)
-        db.add(user)
-        db.commit()
-        db.refresh(user)
-        return {"id": user.id, "name": user.name, "email": user.email}
+    user = User(name=data.name, email=data.email, password_hash=hashed)
+    db.add(user)
+    db.commit()
+    db.refresh(user)
+    return {"id": user.id, "name": user.name, "email": user.email}
