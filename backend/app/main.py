@@ -1,5 +1,5 @@
 import bcrypt
-from fastapi import Depends, FastAPI
+from fastapi import Depends, FastAPI, HTTPException
 from pydantic import BaseModel
 from sqlalchemy import Column, Integer, String, create_engine
 from sqlalchemy.orm import Session, declarative_base, sessionmaker
@@ -43,6 +43,10 @@ class RegisterRequest(BaseModel):
 
 @app.post("/api/auth/register", status_code=201)
 def register(data: RegisterRequest, db: Session = Depends(get_db)):
+    existing = db.query(User).filter(User.email == data.email).first()
+    if existing:
+        raise HTTPException(status_code=409, detail="Email already registered")
+
     hashed = bcrypt.hashpw(data.password.encode(), bcrypt.gensalt()).decode()
     user = User(name=data.name, email=data.email, password_hash=hashed)
     db.add(user)
